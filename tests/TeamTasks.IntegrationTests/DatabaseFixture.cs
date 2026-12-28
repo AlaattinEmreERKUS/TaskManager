@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using TeamTasks.Infrastructure;
+using TeamTasks.Infrastructure.Idempotency;
 using Testcontainers.PostgreSql;
 
 namespace TeamTasks.IntegrationTests;
@@ -19,13 +20,16 @@ public sealed class DatabaseFixture : IAsyncLifetime
     {
         await using var context = CreateContext();
         await context.Tasks.ExecuteDeleteAsync();
+        await context.Set<IdempotencyRecord>().ExecuteDeleteAsync();
     }
 
     public async Task InitializeAsync()
     {
         await _container.StartAsync();
         Api = new WebApplicationFactory<Program>().WithWebHostBuilder(
-            host => host.UseSetting("ConnectionStrings:Default", _container.GetConnectionString()));
+            host => host
+                .UseSetting("ConnectionStrings:Default", _container.GetConnectionString())
+                .UseSetting("RateLimit:RequestsPerMinute", "100000"));
         Api.CreateClient().Dispose(); // uygulamayı başlatır, migration'lar da burada çalışır
     }
 
