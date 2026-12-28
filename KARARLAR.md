@@ -28,8 +28,16 @@
 - **Alternatif:** `DbContext`'i Application katmanında doğrudan kullanmak.
 - **Bedeli:** EF Core'un `DbSet`'i zaten bir repository gibi çalıştığı için araya bir katman daha giriyor. Her yeni sorgu için arayüze de metot eklemek gerekiyor.
 
+## 5. İsteği yapan kullanıcı `X-User-Id` başlığıyla belirtiliyor
+
+- **Karar:** Her istek `X-User-Id` başlığında kullanıcı numarasını gönderiyor. `CurrentUserFilter` bütün controller'lardan önce çalışıyor; başlık yoksa veya kullanıcı bulunamazsa 401 dönüyor.
+- **Neden:** Belge giriş ekranı ve JWT istemiyor. Kontrol tek yerde olduğu için yeni eklenen bir adreste unutulamaz.
+- **Alternatif:** Numarayı adreste veya istek gövdesinde göndermek. GET ve DELETE isteklerinde gövde kullanılmadığı için iki farklı yöntem gerekirdi.
+- **Bedeli:** Güvenli değil: isteyen herkes başka bir kullanıcının numarasını yazabilir. Gerçek kullanımda yerine kimlik doğrulama gelmeli.
+
 ## Belgede belirtilmeyen durumlar
 
 - **Tamamlanmış göreve alt görev eklenemez.** İzin verilseydi Done bir görevin açık alt görevi olabilirdi, bu da 2. kuralla çelişir.
 - **Tamamlanmış görev başkasına atanamaz.** Rapordaki ortalama tamamlama süresi görevi bitiren kişiye ait kalsın diye.
 - **Bir üye, başkasının görevini önce kendine atayıp sonra ilerletebilir.** Belge güncellemeyi herkese açık bıraktığı için bu engellenmedi.
+- **Durum yalnızca `PUT /tasks/{id}/status` ile değişir.** Genel güncellemede `status` gönderilirse istek sessizce yok sayılmaz, 400 döner.
