@@ -1,0 +1,88 @@
+@api = http://localhost:5080
+@ayse = 1
+@mehmet = 2
+@zeynep = 3
+# İlk istekten dönen "id" değerini buraya yazın
+@gorev = 1
+
+### Görev oluştur (Ayşe, Mehmet'e atıyor)
+POST {{api}}/tasks
+X-User-Id: {{ayse}}
+Content-Type: application/json
+
+{
+  "title": "Sürüm notlarını hazırla",
+  "assigneeId": 2,
+  "priority": "High",
+  "dueDate": "2027-01-15"
+}
+
+### Görevi görüntüle
+GET {{api}}/tasks/{{gorev}}
+X-User-Id: {{mehmet}}
+
+### Listele: Mehmet'in To Do görevleri, ilk sayfa
+GET {{api}}/tasks?assigneeId=2&status=ToDo&page=1&pageSize=20
+X-User-Id: {{mehmet}}
+
+### Güncelle
+PUT {{api}}/tasks/{{gorev}}
+X-User-Id: {{mehmet}}
+Content-Type: application/json
+
+{
+  "title": "Sürüm notlarını hazırla ve paylaş",
+  "assigneeId": 2,
+  "priority": "Medium",
+  "dueDate": "2027-01-20"
+}
+
+### Alt görev ekle
+POST {{api}}/tasks/{{gorev}}/subtasks
+X-User-Id: {{mehmet}}
+Content-Type: application/json
+
+{ "title": "Değişiklik listesini çıkar" }
+
+### Reddedilir (409): To Do doğrudan Done yapılamaz
+PUT {{api}}/tasks/{{gorev}}/status
+X-User-Id: {{mehmet}}
+Content-Type: application/json
+
+{ "status": "Done" }
+
+### Reddedilir (403): Zeynep, Mehmet'in görevini ilerletemez
+PUT {{api}}/tasks/{{gorev}}/status
+X-User-Id: {{zeynep}}
+Content-Type: application/json
+
+{ "status": "InProgress" }
+
+### Başlat
+PUT {{api}}/tasks/{{gorev}}/status
+X-User-Id: {{mehmet}}
+Content-Type: application/json
+
+{ "status": "InProgress" }
+
+### Alt görevi tamamla (alt görev numarası görev ayrıntısında)
+PUT {{api}}/tasks/{{gorev}}/subtasks/1/complete
+X-User-Id: {{mehmet}}
+
+### Tamamla
+PUT {{api}}/tasks/{{gorev}}/status
+X-User-Id: {{mehmet}}
+Content-Type: application/json
+
+{ "status": "Done" }
+
+### Durum geçmişi
+GET {{api}}/tasks/{{gorev}}/status-changes
+X-User-Id: {{ayse}}
+
+### Sil
+DELETE {{api}}/tasks/{{gorev}}
+X-User-Id: {{ayse}}
+
+### Reddedilir (401): kullanıcı belirtilmemiş
+GET {{api}}/tasks
