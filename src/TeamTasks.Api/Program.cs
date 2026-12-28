@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 using TeamTasks.Api.CurrentUser;
 using TeamTasks.Api.Errors;
+using TeamTasks.Application.Reports;
 using TeamTasks.Application.Tasks;
 using TeamTasks.Infrastructure;
 
@@ -12,6 +13,7 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? throw new InvalidOperationException("ConnectionStrings:Default ayarı bulunamadı.");
 builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddScoped<TaskService>();
+builder.Services.AddScoped<ReportService>();
 builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services
@@ -49,7 +51,18 @@ var app = builder.Build();
 
 // Tablolar ve dört başlangıç kullanıcısı ilk açılışta oluşsun diye migration'lar burada uygulanır.
 using (var scope = app.Services.CreateScope())
-    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+{
+    var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await context.Database.MigrateAsync();
+
+    // dotnet run --project src/TeamTasks.Api -- seed 10000
+    if (args is ["seed", var count])
+    {
+        await SampleData.AddTasksAsync(context, int.Parse(count), DateTimeOffset.UtcNow);
+        Console.WriteLine($"{count} örnek görev eklendi.");
+        return;
+    }
+}
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();

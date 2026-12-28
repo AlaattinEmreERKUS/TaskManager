@@ -13,6 +13,7 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<AppDbContext>());
         services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
         services.AddScoped<ITaskRepository, TaskRepository>();
+        services.AddScoped<IReportRepository, ReportRepository>();
         return services;
     }
 }

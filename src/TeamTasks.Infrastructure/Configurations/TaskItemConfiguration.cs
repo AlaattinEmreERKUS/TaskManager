@@ -18,5 +18,8 @@ internal class TaskItemConfiguration : IEntityTypeConfiguration<TaskItem>
 
         // Kişinin aktif görevlerini saymak ve listeyi kişi/duruma göre süzmek için.
         builder.HasIndex(t => new { t.AssigneeId, t.Status });
+
+        // İş yükü raporu: açık görevler (null) ve son 30 günde bitenler tek indeksten bulunur.
+        builder.HasIndex(t => t.CompletedAt);
     }
 }

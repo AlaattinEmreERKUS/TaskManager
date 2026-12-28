@@ -35,6 +35,23 @@
 - **Alternatif:** Numarayı adreste veya istek gövdesinde göndermek. GET ve DELETE isteklerinde gövde kullanılmadığı için iki farklı yöntem gerekirdi.
 - **Bedeli:** Güvenli değil: isteyen herkes başka bir kullanıcının numarasını yazabilir. Gerçek kullanımda yerine kimlik doğrulama gelmeli.
 
+## İş yükü raporu
+
+**Sorgu:** Tek SQL sorgusu (`ReportRepository`). `Users` tablosundan `LEFT JOIN` ile başlıyor, bu yüzden hiç görevi olmayan kullanıcı da raporda kalıyor. Üç değer aynı okumada `COUNT ... FILTER` ve `AVG` ile hesaplanıyor. Süreler için `Tasks` tablosunda `StartedAt` ve `CompletedAt` tutuluyor; durum geçmişi tablosuna gitmek gerekmiyor. Bunun bedeli, aynı bilginin geçmişte de bulunması.
+
+**İndeks:** `Tasks(CompletedAt)`. Açık görevlerde bu alan null olduğu için hem açık görevler hem son 30 günde bitenler aynı indeksten bulunuyor.
+
+**Ölçüm** (geliştirme bilgisayarım, Docker'da PostgreSQL 17, `EXPLAIN ANALYZE`, 5 çalıştırmanın ortancası):
+
+| Görev sayısı | İndekssiz | `CompletedAt` | `AssigneeId, CompletedAt` |
+|---|---|---|---|
+| 10.000 | 4,8 ms | 3,2 ms | 4,4 ms (kullanılmadı) |
+| yaklaşık 200.000 | 46,6 ms | 2,3 ms | 40,5 ms (kullanılmadı) |
+
+10.000 görevde API cevabı HTTP dahil ortanca 10,6 ms. Bu boyutta indeksin kazancı küçük. Asıl farkı, biten görevler biriktikçe ortaya çıkıyor: indeksle eski görevler hiç okunmuyor. Kişiye göre başlayan indeksi PostgreSQL kullanmadı, çünkü rapor zaten bütün kullanıcıları istiyor.
+
+**Örnek veri:** `dotnet run --project src/TeamTasks.Api -- seed 10000`. Can'a bilerek görev verilmiyor.
+
 ## Düşünme sorusu: aynı anda gelen iki istek
 
 **1. Bu kodda ne olur?** İkisinden yalnızca biri başarılı olur, diğeri 409 (`in_progress_limit_reached`) alır. Her iki istek de saymadan önce `Users` tablosunda Mehmet'in satırını kilitliyor. İkinci istek, birincinin transaction'ı bitene kadar bekliyor, sonra sayınca 3 görüyor ve reddediliyor.
@@ -56,3 +73,4 @@
 - **Tamamlanmış görev başkasına atanamaz.** Rapordaki ortalama tamamlama süresi görevi bitiren kişiye ait kalsın diye.
 - **Bir üye, başkasının görevini önce kendine atayıp sonra ilerletebilir.** Belge güncellemeyi herkese açık bıraktığı için bu engellenmedi.
 - **Durum yalnızca `PUT /tasks/{id}/status` ile değişir.** Genel güncellemede `status` gönderilirse istek sessizce yok sayılmaz, 400 döner.
+- **Son tarihi bugün olan görev gecikmiş sayılmaz.** Gün UTC'ye göre belirleniyor; Türkiye'de gece 00:00 ile 03:00 arasında rapor bir önceki günü kullanır.
