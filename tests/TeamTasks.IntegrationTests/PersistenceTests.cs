@@ -5,8 +5,12 @@ using TeamTasks.Infrastructure.Repositories;
 
 namespace TeamTasks.IntegrationTests;
 
-public class PersistenceTests(DatabaseFixture database) : IClassFixture<DatabaseFixture>
+[Collection(DatabaseCollection.Name)]
+public class PersistenceTests(DatabaseFixture database) : IAsyncLifetime
 {
+    public Task InitializeAsync() => database.DeleteAllTasksAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
+
     private static readonly DateTimeOffset Now = new(2027, 1, 4, 9, 0, 0, TimeSpan.Zero);
 
     private static TaskItem NewTask(int assigneeId) =>
