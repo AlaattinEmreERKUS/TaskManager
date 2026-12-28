@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\TeamTasks.Domain\TeamTasks.Domain.csproj" />
+  </ItemGroup>
+
+</Project>
