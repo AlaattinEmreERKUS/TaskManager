@@ -67,6 +67,20 @@
 - **Alternatif:** `Serializable` transaction ve hata alınca yeniden deneme, ya da satır sürümü (optimistic concurrency). Sürüm kontrolü farklı iki görevi değiştiren istekleri yakalayamazdı.
 - **Bedeli:** Aynı kişinin görevlerini değiştiren istekler sırayla çalışıyor. Kilit SQL'i PostgreSQL'e özel.
 
+### Idempotency
+
+- **Karar:** `POST /tasks` ve `POST /tasks/{id}/subtasks` isteğe bağlı bir `Idempotency-Key` başlığı kabul ediyor. Aynı kullanıcı aynı anahtarla isteği tekrarlarsa yeni kayıt oluşmuyor, ilk cevap `Idempotency-Replayed: true` başlığıyla geri dönüyor. Aynı anahtar farklı bir içerikle gelirse 409 dönüyor.
+- **Neden:** Cevap ağda kaybolursa istemci görevin oluşup oluşmadığını bilemez ve isteği tekrarlar. Anahtar olmadan aynı görev iki kez açılırdı. PUT ve DELETE için gerekmedi: tekrarlanan durum değişikliğini 1. kural zaten reddediyor, diğerleri aynı sonuca varıyor.
+- **Alternatif:** Cevapları bellekte ya da Redis'te tutmak. Anahtar ile görev aynı transaction'da yazılmadığı için, ikisinin arasında bir hata olursa görev yine iki kez oluşabilirdi.
+- **Bedeli:** Fazladan bir tablo. Eski anahtarları silen bir temizlik işi yazılmadı, tablo zamanla büyür.
+
+### Hız sınırı
+
+- **Karar:** IP adresi başına dakikada 300 istek (`RateLimit:RequestsPerMinute`). Aşan istek 429 ve `Retry-After` başlığı alıyor. .NET'in hazır `RateLimiter`'ı kullanıldı, ek paket yok.
+- **Neden:** Hatalı bir istemci döngüye girerse veritabanını tek başına meşgul etmesin. Sınır `X-User-Id`'ye göre değil, çünkü bu başlık doğrulanmıyor; değiştiren sınırı aşardı.
+- **Alternatif:** Kullanıcı başına sınır. Gerçek kimlik doğrulama eklenirse daha doğru olur.
+- **Bedeli:** Aynı ofisten, aynı IP ile çıkan kişiler sınırı paylaşıyor. Sayaç bellekte olduğu için API birden çok kopya çalışırsa her kopya ayrı sayar.
+
 ## Belgede belirtilmeyen durumlar
 
 - **Tamamlanmış göreve alt görev eklenemez.** İzin verilseydi Done bir görevin açık alt görevi olabilirdi, bu da 2. kuralla çelişir.
