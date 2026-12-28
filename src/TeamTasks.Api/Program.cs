@@ -1,8 +1,10 @@
+using System.Text.Encodings.Web;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 using TeamTasks.Api.CurrentUser;
 using TeamTasks.Api.Errors;
+using TeamTasks.Api.RateLimiting;
 using TeamTasks.Application.Reports;
 using TeamTasks.Application.Tasks;
 using TeamTasks.Infrastructure;
@@ -23,6 +25,8 @@ builder.Services
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false));
         // Bilinmeyen alan sessizce yok sayılmaz: PUT /tasks/{id} ile "status" gönderen kullanıcı 400 alır.
         options.JsonSerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
+        // Idempotency için saklanan cevap, ilk cevapla birebir aynı olsun (Türkçe harfler \u00F6 gibi yazılmasın).
+        options.JsonSerializerOptions.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
     });
 
 builder.Services.AddExceptionHandler<DomainExceptionHandler>();
@@ -31,6 +35,8 @@ builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = 
     if (context.ProblemDetails.Status == StatusCodes.Status400BadRequest)
         context.ProblemDetails.Extensions.TryAdd("code", "validation_failed");
 });
+
+builder.Services.AddApiRateLimiting(builder.Configuration.GetValue("RateLimit:RequestsPerMinute", 300));
 
 builder.Services.AddSwaggerGen(options =>
 {
@@ -68,6 +74,7 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseSwagger();
 app.UseSwaggerUI();
-app.MapControllers();
+app.UseRateLimiter();
+app.MapControllers().RequireRateLimiting(RateLimiting.PolicyName);
 
 app.Run();

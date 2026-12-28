@@ -17,6 +17,19 @@ Content-Type: application/json
   "dueDate": "2027-01-15"
 }
 
+### Tekrar gönderilebilir oluşturma: iki kez gönderin, tek görev oluşur
+POST {{api}}/tasks
+X-User-Id: {{ayse}}
+Idempotency-Key: ornek-anahtar-1
+Content-Type: application/json
+
+{
+  "title": "Yalnızca bir kez oluşur",
+  "assigneeId": 4,
+  "priority": "Low",
+  "dueDate": "2027-01-15"
+}
+
 ### Görevi görüntüle
 GET {{api}}/tasks/{{gorev}}
 X-User-Id: {{mehmet}}
