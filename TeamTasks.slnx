@@ -7,5 +7,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/TeamTasks.Domain.Tests/TeamTasks.Domain.Tests.csproj" />
+    <Project Path="tests/TeamTasks.IntegrationTests/TeamTasks.IntegrationTests.csproj" />
   </Folder>
 </Solution>
