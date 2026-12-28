@@ -14,6 +14,20 @@
 - **Alternatif:** Klasörlere ayrılmış tek bir API projesi.
 - **Bedeli:** Bu boyutta bir API için dosya ve proje sayısı fazla; basit bir alan eklemek birden çok katmana dokunuyor.
 
+## 3. PostgreSQL ve Docker Compose
+
+- **Karar:** Veritabanı PostgreSQL, `docker-compose.yml` ile açılıyor. Tablolar ve dört başlangıç kullanıcısı, uygulama ilk açıldığında migration ile oluşuyor. Entegrasyon testleri de geçici bir PostgreSQL konteynerinde çalışıyor.
+- **Neden:** 3 aktif görev sınırı aynı anda gelen iki istekte de korunmalı; PostgreSQL'in satır kilidi buna uygun. Testlerin aynı veritabanında çalışması, sorguların gerçekte de aynı davranacağını gösteriyor.
+- **Alternatif:** Kurulum istemeyen SQLite.
+- **Bedeli:** Projeyi çalıştırmak ve entegrasyon testleri için Docker gerekiyor.
+
+## 4. Generic repository
+
+- **Karar:** Ortak işlemler (`GetByIdAsync`, `Add`, `Remove`) `Repository<T>` içinde. Göreve özel sorgular ondan türeyen `TaskRepository`'de. Kaydetme `IUnitOfWork` üzerinden tek yerden yapılıyor.
+- **Neden:** Application katmanı EF Core'u tanımıyor. `TaskRepository`, görevi her zaman alt görevleriyle yüklüyor; bu unutulsaydı tamamlanmamış alt görevi olan bir görev Done yapılabilirdi.
+- **Alternatif:** `DbContext`'i Application katmanında doğrudan kullanmak.
+- **Bedeli:** EF Core'un `DbSet`'i zaten bir repository gibi çalıştığı için araya bir katman daha giriyor. Her yeni sorgu için arayüze de metot eklemek gerekiyor.
+
 ## Belgede belirtilmeyen durumlar
 
 - **Tamamlanmış göreve alt görev eklenemez.** İzin verilseydi Done bir görevin açık alt görevi olabilirdi, bu da 2. kuralla çelişir.
