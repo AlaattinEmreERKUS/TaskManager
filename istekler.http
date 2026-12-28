@@ -86,3 +86,7 @@ X-User-Id: {{ayse}}
 
 ### Reddedilir (401): kullanıcı belirtilmemiş
 GET {{api}}/tasks
+
+### İş yükü raporu
+GET {{api}}/reports/workload
+X-User-Id: {{ayse}}
