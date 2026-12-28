@@ -177,6 +177,38 @@ namespace TeamTasks.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TeamTasks.Infrastructure.Idempotency.IdempotencyRecord", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Location")
+                        .HasColumnType("text");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("StatusCode")
+                        .HasColumnType("integer");
+
+                    b.HasKey("UserId", "Key");
+
+                    b.ToTable("IdempotencyRecords", (string)null);
+                });
+
             modelBuilder.Entity("TeamTasks.Domain.StatusChange", b =>
                 {
                     b.HasOne("TeamTasks.Domain.User", null)
@@ -206,6 +238,15 @@ namespace TeamTasks.Infrastructure.Migrations
                     b.HasOne("TeamTasks.Domain.User", null)
                         .WithMany()
                         .HasForeignKey("AssigneeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TeamTasks.Infrastructure.Idempotency.IdempotencyRecord", b =>
+                {
+                    b.HasOne("TeamTasks.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

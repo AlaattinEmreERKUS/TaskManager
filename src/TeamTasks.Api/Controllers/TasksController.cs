@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using TeamTasks.Api.CurrentUser;
+using TeamTasks.Api.Idempotency;
 using TeamTasks.Application.Tasks;
 
 namespace TeamTasks.Api.Controllers;
@@ -17,11 +18,12 @@ public class TasksController(TaskService tasks) : ControllerBase
         tasks.GetAsync(id, cancellationToken);
 
     [HttpPost]
+    [TypeFilter<IdempotencyFilter>]
     [ProducesResponseType<TaskDetail>(StatusCodes.Status201Created)]
     public async Task<IActionResult> Create(SaveTaskRequest request, CancellationToken cancellationToken)
     {
         var task = await tasks.CreateAsync(request, cancellationToken);
-        return CreatedAtAction(nameof(Get), new { id = task.Id }, task);
+        return Created($"/tasks/{task.Id}", task);
     }
 
     [HttpPut("{id:int}")]
@@ -45,11 +47,12 @@ public class TasksController(TaskService tasks) : ControllerBase
         tasks.GetStatusChangesAsync(id, cancellationToken);
 
     [HttpPost("{id:int}/subtasks")]
+    [TypeFilter<IdempotencyFilter>]
     [ProducesResponseType<SubTaskResponse>(StatusCodes.Status201Created)]
     public async Task<IActionResult> AddSubTask(int id, AddSubTaskRequest request, CancellationToken cancellationToken)
     {
         var subTask = await tasks.AddSubTaskAsync(id, request.Title!, cancellationToken);
-        return CreatedAtAction(nameof(Get), new { id }, subTask);
+        return Created($"/tasks/{id}", subTask);
     }
 
     [HttpPut("{id:int}/subtasks/{subTaskId:int}/complete")]
