@@ -5,7 +5,7 @@
 - **Karar:** Durum sırası, alt görev şartı, 3 aktif görev sınırı ve yetki kontrolü `TaskItem` metotlarında. `Status` ve `AssigneeId` dışarıdan yazılamıyor, yalnızca `ChangeStatus` ve `AssignTo` ile değişiyor.
 - **Neden:** 3 aktif görev sınırı iki ayrı yoldan aşılabiliyor: görevi başlatarak ve başlamış bir görevi başkasına atayarak. Kural endpoint'lerde dursaydı ikisinden birinde unutulabilirdi.
 - **Alternatif:** Kuralları servis sınıflarına ya da endpoint'lere yazmak.
-- **Bedeli:** `TaskItem` veritabanını göremediği için kişinin aktif görev sayısını parametre olarak alıyor. Sayının doğru ve güncel olması çağıranın sorumluluğunda.
+- **Bedeli:** `TaskItem` veritabanını göremediği için kişinin aktif görev sayısını parametre olarak alıyor. Sayının doğru ve güncel olması çağıranın sorumluluğunda; `TaskService` bunu kilitle sağlıyor.
 
 ## 2. Clean Architecture
 
@@ -34,6 +34,21 @@
 - **Neden:** Belge giriş ekranı ve JWT istemiyor. Kontrol tek yerde olduğu için yeni eklenen bir adreste unutulamaz.
 - **Alternatif:** Numarayı adreste veya istek gövdesinde göndermek. GET ve DELETE isteklerinde gövde kullanılmadığı için iki farklı yöntem gerekirdi.
 - **Bedeli:** Güvenli değil: isteyen herkes başka bir kullanıcının numarasını yazabilir. Gerçek kullanımda yerine kimlik doğrulama gelmeli.
+
+## Düşünme sorusu: aynı anda gelen iki istek
+
+**1. Bu kodda ne olur?** İkisinden yalnızca biri başarılı olur, diğeri 409 (`in_progress_limit_reached`) alır. Her iki istek de saymadan önce `Users` tablosunda Mehmet'in satırını kilitliyor. İkinci istek, birincinin transaction'ı bitene kadar bekliyor, sonra sayınca 3 görüyor ve reddediliyor.
+
+**2. Sınırın aşılması nasıl önlendi?** Kilit eklenmeden önce iki istek de kaydetmeden önce "2 aktif görev" okuyordu ve ikisi de geçiyordu. Önce bunu gösteren testi yazdım: 9 istek aynı anda gönderildiğinde Mehmet 11 aktif göreve çıkabiliyordu. Kilitten sonra aynı test her turda 3'te kalıyor (`In_progress_limit_holds_when_requests_arrive_at_the_same_time`).
+
+## Ek özellikler
+
+### Race condition önlemi
+
+- **Karar:** Görevi değiştiren her işlem bir transaction içinde önce görev satırını, sınırı ilgilendiriyorsa ardından atanan kişinin satırını kilitliyor (`SELECT ... FOR NO KEY UPDATE`).
+- **Neden:** Sınır tek bir göreve değil kişiye ait. İki istek farklı görevlere dokunduğu için yalnızca görevi kilitlemek yetmezdi. Görev kilidi ise aynı görevin iki kez başlatılmasını ve görev tamamlanırken alt görev eklenmesini önlüyor.
+- **Alternatif:** `Serializable` transaction ve hata alınca yeniden deneme, ya da satır sürümü (optimistic concurrency). Sürüm kontrolü farklı iki görevi değiştiren istekleri yakalayamazdı.
+- **Bedeli:** Aynı kişinin görevlerini değiştiren istekler sırayla çalışıyor. Kilit SQL'i PostgreSQL'e özel.
 
 ## Belgede belirtilmeyen durumlar
 

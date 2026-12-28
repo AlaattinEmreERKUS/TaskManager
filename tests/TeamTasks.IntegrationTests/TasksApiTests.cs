@@ -115,6 +115,51 @@ public class TasksApiTests(DatabaseFixture database) : IAsyncLifetime
         Assert.Equal("Raporu hazırla", unchanged.GetProperty("title").GetString());
     }
 
+    // Yarış her denemede ortaya çıkmayabilir, bu yüzden birkaç tur tekrarlanır.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public async Task In_progress_limit_holds_when_requests_arrive_at_the_same_time(int round)
+    {
+        await CreateInProgressTaskAsync(Mehmet);
+        await CreateInProgressTaskAsync(Mehmet);
+        var waiting = await CreateManyAsync(6, () => CreateTaskAsync(Mehmet));
+        var zeyneps = await CreateManyAsync(3, () => CreateInProgressTaskAsync(Zeynep));
+
+        // Sınıra tek yer kaldı. Hem başlatma hem atama istekleri aynı anda bu yere girmeye çalışıyor.
+        var responses = await Task.WhenAll(
+            waiting.Select(id => SetStatusAsync(Ayse, id, "InProgress"))
+                .Concat(zeyneps.Select(id => ClientFor(Ayse).PutAsJsonAsync($"/tasks/{id}", Body(Mehmet)))));
+
+        var active = await ClientFor(Ayse).GetFromJsonAsync<JsonElement>($"/tasks?assigneeId={Mehmet}&status=InProgress");
+        Assert.True(active.GetProperty("totalCount").GetInt32() == 3, $"{round}. tur: {active.GetProperty("totalCount")} aktif görev");
+        Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.OK));
+        Assert.Equal(8, responses.Count(r => r.StatusCode == HttpStatusCode.Conflict));
+    }
+
+    private static async Task<List<int>> CreateManyAsync(int count, Func<Task<int>> create)
+    {
+        var ids = new List<int>();
+        for (var i = 0; i < count; i++)
+            ids.Add(await create());
+        return ids;
+    }
+
+    [Fact]
+    public async Task Same_task_started_twice_at_the_same_time_is_recorded_once()
+    {
+        var id = await CreateTaskAsync(Mehmet);
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => SetStatusAsync(Mehmet, id, "InProgress")));
+
+        Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.OK));
+        var history = await ClientFor(Ayse).GetFromJsonAsync<JsonElement>($"/tasks/{id}/status-changes");
+        Assert.Equal(1, history.GetArrayLength());
+    }
+
     [Fact]
     public async Task User_at_limit_can_still_edit_own_in_progress_task()
     {

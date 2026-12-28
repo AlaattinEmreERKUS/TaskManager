@@ -30,34 +30,39 @@ public class TaskService(
         return TaskDetail.From(task);
     }
 
-    public async Task<TaskDetail> UpdateAsync(int id, SaveTaskRequest request, CancellationToken cancellationToken)
-    {
-        var task = await FindTaskAsync(id, cancellationToken);
-        var assigneeId = request.AssigneeId!.Value;
-        await EnsureAssigneeExistsAsync(assigneeId, cancellationToken);
+    public Task<TaskDetail> UpdateAsync(int id, SaveTaskRequest request, CancellationToken cancellationToken) =>
+        unitOfWork.InTransactionAsync(async () =>
+        {
+            var task = await LockTaskAsync(id, cancellationToken);
+            var assigneeId = request.AssigneeId!.Value;
+            await EnsureAssigneeExistsAsync(assigneeId, cancellationToken);
 
-        task.AssignTo(assigneeId, await tasks.CountInProgressAsync(assigneeId, cancellationToken));
-        task.UpdateDetails(request.Title!, request.Priority!.Value, request.DueDate!.Value);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        return TaskDetail.From(task);
-    }
+            task.AssignTo(assigneeId, await LockAndCountInProgressAsync(assigneeId, cancellationToken));
+            task.UpdateDetails(request.Title!, request.Priority!.Value, request.DueDate!.Value);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return TaskDetail.From(task);
+        }, cancellationToken);
 
-    public async Task DeleteAsync(int id, CancellationToken cancellationToken)
-    {
-        tasks.Remove(await FindTaskAsync(id, cancellationToken));
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-    }
+    public Task DeleteAsync(int id, CancellationToken cancellationToken) =>
+        unitOfWork.InTransactionAsync(async () =>
+        {
+            var task = await LockTaskAsync(id, cancellationToken);
+            tasks.Remove(task);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return task.Id;
+        }, cancellationToken);
 
-    public async Task<TaskDetail> ChangeStatusAsync(
-        int id, TaskItemStatus target, User actor, CancellationToken cancellationToken)
-    {
-        var task = await FindTaskAsync(id, cancellationToken);
-        var inProgressCount = await tasks.CountInProgressAsync(task.AssigneeId, cancellationToken);
+    public Task<TaskDetail> ChangeStatusAsync(
+        int id, TaskItemStatus target, User actor, CancellationToken cancellationToken) =>
+        unitOfWork.InTransactionAsync(async () =>
+        {
+            var task = await LockTaskAsync(id, cancellationToken);
+            var inProgressCount = await LockAndCountInProgressAsync(task.AssigneeId, cancellationToken);
 
-        task.ChangeStatus(target, actor, inProgressCount, clock.GetUtcNow());
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        return TaskDetail.From(task);
-    }
+            task.ChangeStatus(target, actor, inProgressCount, clock.GetUtcNow());
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return TaskDetail.From(task);
+        }, cancellationToken);
 
     public async Task<IReadOnlyList<StatusChangeResponse>> GetStatusChangesAsync(int id, CancellationToken cancellationToken)
     {
@@ -65,28 +70,46 @@ public class TaskService(
         return await tasks.GetStatusChangesAsync(id, cancellationToken);
     }
 
-    public async Task<SubTaskResponse> AddSubTaskAsync(int taskId, string title, CancellationToken cancellationToken)
-    {
-        var task = await FindTaskAsync(taskId, cancellationToken);
-        var subTask = task.AddSubTask(title);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        return SubTaskResponse.From(subTask);
-    }
+    public Task<SubTaskResponse> AddSubTaskAsync(int taskId, string title, CancellationToken cancellationToken) =>
+        unitOfWork.InTransactionAsync(async () =>
+        {
+            var task = await LockTaskAsync(taskId, cancellationToken);
+            var subTask = task.AddSubTask(title);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return SubTaskResponse.From(subTask);
+        }, cancellationToken);
 
-    public async Task<SubTaskResponse> CompleteSubTaskAsync(int taskId, int subTaskId, CancellationToken cancellationToken)
-    {
-        var task = await FindTaskAsync(taskId, cancellationToken);
-        var subTask = task.SubTasks.FirstOrDefault(s => s.Id == subTaskId)
-            ?? throw new NotFoundException("subtask_not_found", $"{taskId} numaralı görevde {subTaskId} numaralı alt görev yok.");
+    public Task<SubTaskResponse> CompleteSubTaskAsync(int taskId, int subTaskId, CancellationToken cancellationToken) =>
+        unitOfWork.InTransactionAsync(async () =>
+        {
+            var task = await LockTaskAsync(taskId, cancellationToken);
+            var subTask = task.SubTasks.FirstOrDefault(s => s.Id == subTaskId)
+                ?? throw new NotFoundException("subtask_not_found", $"{taskId} numaralı görevde {subTaskId} numaralı alt görev yok.");
 
-        subTask.Complete();
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        return SubTaskResponse.From(subTask);
-    }
+            subTask.Complete();
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return SubTaskResponse.From(subTask);
+        }, cancellationToken);
 
     private async Task<TaskItem> FindTaskAsync(int id, CancellationToken cancellationToken) =>
         await tasks.GetByIdAsync(id, cancellationToken)
         ?? throw new NotFoundException("task_not_found", $"{id} numaralı görev bulunamadı.");
+
+    // Kilit sırası her işlemde aynı: önce görev, sonra atanan kişi.
+    // Görev, kilit alındıktan sonra ayrı bir sorguyla okunur; böylece beklerken yapılan değişiklikler de görülür.
+    private async Task<TaskItem> LockTaskAsync(int id, CancellationToken cancellationToken)
+    {
+        await tasks.LockAsync(id, cancellationToken);
+        return await FindTaskAsync(id, cancellationToken);
+    }
+
+    // Kişinin satırı kilitliyken başka bir istek onun aktif görev sayısını artıramaz,
+    // yani okunan sayı kaydetme anına kadar doğru kalır.
+    private async Task<int> LockAndCountInProgressAsync(int assigneeId, CancellationToken cancellationToken)
+    {
+        await users.LockAsync(assigneeId, cancellationToken);
+        return await tasks.CountInProgressAsync(assigneeId, cancellationToken);
+    }
 
     private async Task EnsureAssigneeExistsAsync(int userId, CancellationToken cancellationToken)
     {
